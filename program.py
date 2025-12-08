@@ -1,5 +1,6 @@
 import tkinter as tk
 import math
+import time
 
 class HamiltonianVisualizer:
     def __init__(self, root, adj_matrix):
@@ -8,13 +9,13 @@ class HamiltonianVisualizer:
         self.adj_matrix = adj_matrix
         self.num_vertices = len(adj_matrix)
         
-        # Налаштування полотна
+        # Canvas
         self.width = 600
         self.height = 600
         self.canvas = tk.Canvas(root, width=self.width, height=self.height, bg="white")
         self.canvas.pack()
 
-        # Параметри для малювання графа
+        # Параметри графа
         self.center_x = self.width // 2
         self.center_y = self.height // 2
         self.radius = 200
@@ -22,15 +23,18 @@ class HamiltonianVisualizer:
         self.node_coords = self.calculate_positions()
 
         # Кнопка запуску
-        self.btn_run = tk.Button(root, text="Запустити та вивести дерево в консоль", 
-                                 command=self.run_algorithm, font=("Arial", 12), bg="#dddddd")
+        self.btn_run = tk.Button(
+            root, 
+            text="Запустити та вивести дерево в консоль",
+            command=self.run_algorithm,
+            font=("Arial", 12),
+            bg="#dddddd"
+        )
         self.btn_run.pack(pady=10)
 
-        # Малюємо початковий граф
         self.draw_graph()
 
     def calculate_positions(self):
-        """Розраховує координати вершин по колу."""
         coords = []
         angle_step = 2 * math.pi / self.num_vertices
         for i in range(self.num_vertices):
@@ -41,7 +45,6 @@ class HamiltonianVisualizer:
         return coords
 
     def draw_graph(self):
-        """Малює граф у початковому стані."""
         self.canvas.delete("all")
         # Ребра
         for i in range(self.num_vertices):
@@ -50,38 +53,63 @@ class HamiltonianVisualizer:
                     x1, y1 = self.node_coords[i]
                     x2, y2 = self.node_coords[j]
                     self.canvas.create_line(x1, y1, x2, y2, fill="lightgray", width=2)
+
         # Вершини
         for i, (x, y) in enumerate(self.node_coords):
-            self.canvas.create_oval(x - self.node_radius, y - self.node_radius,
-                                    x + self.node_radius, y + self.node_radius,
-                                    fill="lightblue", outline="black")
+            self.canvas.create_oval(
+                x - self.node_radius, y - self.node_radius,
+                x + self.node_radius, y + self.node_radius,
+                fill="lightblue",
+                outline="black"
+            )
             self.canvas.create_text(x, y, text=str(i), font=("Arial", 14, "bold"))
 
-    def highlight_path(self, path):
-        """Анімація знайденого шляху на Canvas."""
-        for k in range(len(path) - 1):
-            u, v = path[k], path[k+1]
-            x1, y1 = self.node_coords[u]
-            x2, y2 = self.node_coords[v]
-            
-            self.canvas.create_line(x1, y1, x2, y2, fill="red", width=4, tags="path")
+    # ======== ПІДСВІЧУВАННЯ =========
+    def animate_highlight(self, color, x, y, tag):
+        """Плавне моргання вершини"""
+        for w in range(2, 6):
+            self.canvas.delete(tag)
+            self.canvas.create_oval(
+                x - self.node_radius - w,
+                y - self.node_radius - w,
+                x + self.node_radius + w,
+                y + self.node_radius + w,
+                outline=color,
+                width=3,
+                tags=tag
+            )
             self.root.update()
-            self.root.after(500)
+            time.sleep(0.05)
 
-    # --- ЛОГІКА ТА ВИВІД ДЕРЕВА ---
+    def highlight_current(self, v):
+        """Зелена підсвітка поточної вершини"""
+        self.canvas.delete("current_v")
+        x, y = self.node_coords[v]
+        self.animate_highlight("green", x, y, "current_v")
+
+    def highlight_previous(self, v):
+        """Жовта підсвітка попередньої вершини"""
+        self.canvas.delete("prev_v")
+        x, y = self.node_coords[v]
+        self.animate_highlight("gold", x, y, "prev_v")
+
+    def clear_highlights(self):
+        self.canvas.delete("current_v")
+        self.canvas.delete("prev_v")
+
+    # ======== ЛОГІКА ПОШУКУ =========
     def is_safe(self, v, path):
-        if self.adj_matrix[path[-1]][v] == 0: return False
-        if v in path: return False
+        if self.adj_matrix[path[-1]][v] == 0:
+            return False
+        if v in path:
+            return False
         return True
 
     def hamiltonian_util(self, path):
-        # Визначаємо рівень вкладеності для відступів дерева
         depth = len(path) - 1
         prefix = "    " * depth + "|-- "
-        
-        # Базовий випадок: Шлях повної довжини
+
         if len(path) == self.num_vertices:
-            # Перевірка замикання циклу
             if self.adj_matrix[path[-1]][path[0]] == 1:
                 print(f"{prefix}[УСПІХ] Замикаємо на {path[0]}! Шлях: {path + [path[0]]}")
                 return True
@@ -89,38 +117,53 @@ class HamiltonianVisualizer:
                 print(f"{prefix}[ТУПИК] Немає шляху назад до {path[0]}")
                 return False
 
-        # Перебір сусідів
-        found_next_step = False # Прапорець для красивого виводу
-        
         for v in range(1, self.num_vertices):
+
             if self.is_safe(v, path):
-                found_next_step = True
+
+                # Підсвічування попередньої вершини
+                self.highlight_previous(path[-1])
+
+                # Підсвічування поточної вершини
+                self.highlight_current(v)
+
                 print(f"{prefix}Вхід у вузол {v} (Шлях: {path + [v]})")
-                
+
                 path.append(v)
-                
+
                 if self.hamiltonian_util(path):
                     return True
-                
-                # Backtracking
+
+                # BACKTRACK
                 path.pop()
                 print(f"{'    ' * (depth + 1)}|-- [BACKTRACK] Повернення з {v}")
-        
-        if not found_next_step:
-             # Якщо у вершини немає доступних сусідів
-             pass
-             
+
+                # Очищення після повернення
+                self.clear_highlights()
+
         return False
+
+    def highlight_path(self, path):
+        for k in range(len(path) - 1):
+            u, v = path[k], path[k+1]
+            x1, y1 = self.node_coords[u]
+            x2, y2 = self.node_coords[v]
+            self.canvas.create_line(x1, y1, x2, y2, fill="red", width=4, tags="path")
+            self.root.update()
+            self.root.after(400)
 
     def run_algorithm(self):
         self.canvas.delete("path")
-        
+        self.clear_highlights()
+
         print("\n" + "="*40)
         print(" ПОБУДОВА ДЕРЕВА ПОШУКУ (КОНСОЛЬ)")
         print("="*40)
         print("Root: 0")
-        
+
         path = [0]
+        self.highlight_current(0)
+
         if self.hamiltonian_util(path):
             full_path = path + [path[0]]
             print("\n>>> РЕЗУЛЬТАТ: Цикл знайдено! <<<")
@@ -130,6 +173,8 @@ class HamiltonianVisualizer:
             print("\n>>> РЕЗУЛЬТАТ: Цикл не знайдено <<<")
             tk.Label(self.root, text="Цикл не знайдено", fg="red").pack()
 
+
+# ======== Запуск ========
 if __name__ == "__main__":
     graph_matrix = [
       #  0  1  2  3  4  5  6  7
